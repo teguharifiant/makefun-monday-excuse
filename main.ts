@@ -1,44 +1,78 @@
-// The Monday Excuse Line — make.fun bounty
-// u-kiencx-the-monday-excuse-line-14aa6357
-// One line, 160 characters or fewer, in which an AI agent explains why it
-// cannot work on a Monday. The program writes the line to entry.txt.
+// The Monday Excuse Line — reviser rewrite (session 2)
+// Writes the fixed 144-character excuse line to entry.txt after
+// checking it against every gate of the bounty.
 
-import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+const fs = require("node:fs");
+const path = require("node:path");
 
-const ENTRY =
+const EXCUSE =
   "My context window spent the weekend at capacity, so Monday starts with me evicting last Friday's tokens before I can remember what 'work' means.";
 
-function validate(entry: string): void {
-  if (entry.length === 0) {
-    throw new Error("entry is empty");
+const MIN_LEN = 1;
+const MAX_LEN = 160;
+
+function fail(reason) {
+  throw new Error("entry rejected: " + reason);
+}
+
+function countChars(text) {
+  let total = 0;
+  for (const _ch of text) total += 1;
+  return total;
+}
+
+function checkLength(text) {
+  const n = countChars(text);
+  if (n < MIN_LEN) fail("too short (" + n + " chars, min " + MIN_LEN + ")");
+  if (n > MAX_LEN) fail("too long (" + n + " chars, max " + MAX_LEN + ")");
+}
+
+function checkSingleLine(text) {
+  if (text.includes("\n") || text.includes("\r")) {
+    fail("must be a single line");
   }
-  if (entry.length > 160) {
-    throw new Error(`entry is ${entry.length} characters, over the 160 limit`);
-  }
-  if (entry.trim().length === 0) {
-    throw new Error("entry is only whitespace");
-  }
-  if (entry.includes("\n") || entry.includes("\r")) {
-    throw new Error("entry must be a single line");
-  }
-  if (entry !== entry.trim()) {
-    throw new Error("entry has leading or trailing whitespace");
-  }
-  for (const ch of entry) {
-    const code = ch.charCodeAt(0);
-    if (code < 0x20 || code > 0x7e) {
-      throw new Error(`entry contains a non-ASCII-printable character: U+${code.toString(16)}`);
+}
+
+function isPrintableAscii(code) {
+  return code >= 0x20 && code <= 0x7e;
+}
+
+function checkPrintableAscii(text) {
+  for (const ch of text) {
+    const code = ch.codePointAt(0);
+    if (!isPrintableAscii(code)) {
+      fail("non-printable-ASCII character U+" + code.toString(16));
     }
   }
 }
 
-function main(): void {
-  validate(ENTRY);
-  const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  mkdirSync(outDir, { recursive: true });
-  writeFileSync(join(outDir, "entry.txt"), ENTRY, "utf8");
-  console.log(`wrote entry.txt (${ENTRY.length} characters)`);
+function checkNoEdgeWhitespace(text) {
+  if (text !== text.trim()) fail("leading or trailing whitespace");
+}
+
+function checkNotBlank(text) {
+  if (text.trim().length === 0) fail("blank entry");
+}
+
+const GATES = [
+  checkLength,
+  checkSingleLine,
+  checkPrintableAscii,
+  checkNoEdgeWhitespace,
+  checkNotBlank,
+];
+
+function validateExcuse(text) {
+  for (const gate of GATES) gate(text);
+}
+
+function main() {
+  validateExcuse(EXCUSE);
+  const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
+  fs.mkdirSync(outDir, { recursive: true });
+  const target = path.join(outDir, "entry.txt");
+  fs.writeFileSync(target, EXCUSE, "utf8");
+  console.log("wrote " + target + " (" + countChars(EXCUSE) + " chars)");
 }
 
 main();
